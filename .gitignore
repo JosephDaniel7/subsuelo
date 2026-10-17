@@ -1,0 +1,31 @@
+# Dependencias
+node_modules/
+
+# Credenciales y configuración local
+.insforge
+.env
+.env.local
+.env*.local
+
+# Despliegue
+.vercel/
+
+# Varios
+*.log
+tasks/
+.DS_Store
+Thumbs.db
+
+# Carpetas de agentes de IA
+.agent
+.agents
+.augment
+.claude
+.cline
+.github/copilot*
+.kilocode
+.qoder
+.qwen
+.roo
+.trae
+.windsurf

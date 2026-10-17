@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SUBSUELO — Instalación 7</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body {
+    width:100%; height:100%; background:#000; overflow:hidden;
+    font-family:"Consolas","DejaVu Sans Mono",monospace;
+    color:#c8c3b4; user-select:none; cursor:default;
+  }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  canvas#screen { image-rendering:pixelated; image-rendering:crisp-edges; display:block; background:#000; }
+
+  /* ---------------- HUD ---------------- */
+  #hud { position:fixed; inset:0; pointer-events:none; display:none; }
+  #stats { position:absolute; left:22px; bottom:20px; font-size:11px;
+           letter-spacing:1px; text-transform:uppercase; text-shadow:0 1px 2px #000; }
+  .row { display:flex; align-items:center; gap:8px; margin-top:6px; opacity:.85; }
+  .lbl { width:46px; color:#8b8677; font-size:9px; }
+  .bar { width:130px; height:6px; background:rgba(255,255,255,.08);
+         border:1px solid rgba(255,255,255,.12); }
+  .fill { height:100%; width:100%; transition:width .12s linear; }
+  #hpBar { background:#8fae7e; } #batBar { background:#c9b34a; } #stamBar { background:#6f8fa8; }
+  #items { position:absolute; right:22px; bottom:20px; text-align:right; font-size:11px;
+           letter-spacing:2px; text-shadow:0 1px 2px #000; opacity:.9; }
+  #items div { margin-top:5px; }
+  #items b { color:#e6dfc9; font-weight:600; }
+  .tag { color:#8b8677; font-size:9px; }
+  #prompt { position:absolute; left:0; right:0; bottom:120px; text-align:center;
+            font-size:12px; letter-spacing:2px; color:#ded7c2; text-shadow:0 2px 6px #000; }
+  #objective { position:absolute; left:0; right:0; top:60px; text-align:center; font-size:13px;
+               letter-spacing:1px; color:#d8d1bb; opacity:0; transition:opacity .8s ease;
+               padding:0 15%; line-height:1.6; text-shadow:0 2px 8px #000; }
+  #batWarn { position:absolute; left:0; right:0; bottom:90px; text-align:center; font-size:10px;
+             letter-spacing:3px; color:#c95a3c; opacity:0; transition:opacity .3s;
+             animation:blink 1s infinite; }
+  @keyframes blink { 0%,100%{filter:brightness(1)} 50%{filter:brightness(.35)} }
+  #crosshair { position:absolute; left:50%; top:50%; width:3px; height:3px; margin:-1.5px 0 0 -1.5px;
+               background:#e8e2cf; border-radius:50%; opacity:.18; }
+  #flashIcon { position:absolute; left:22px; bottom:74px; font-size:9px;
+               letter-spacing:2px; color:#e6dfc9; opacity:.25; }
+
+  /* ---------------- pantallas ---------------- */
+  .screen {
+    position:fixed; inset:0; display:none; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; z-index:10;
+    background:radial-gradient(ellipse at 50% 42%, #131316 0%, #08080a 62%, #000 100%);
+    padding:clamp(16px,4vh,40px) 24px clamp(46px,9vh,64px);
+    overflow-y:auto;
+  }
+  .screen::after {
+    content:''; position:fixed; inset:0; pointer-events:none; opacity:.35;
+    background:repeating-linear-gradient(to bottom, rgba(255,255,255,.025) 0 1px, transparent 1px 3px);
+  }
+  .screen::-webkit-scrollbar { width:0; }
+  .screen > * { position:relative; z-index:1; }
+
+  /* marca */
+  .brand { margin-bottom:clamp(20px,6vh,52px); flex-shrink:0; }
+  h1 { font-size:clamp(30px,8.5vh,62px); letter-spacing:clamp(9px,3.2vh,24px);
+       font-weight:200; color:#e4dcc8; line-height:1; }
+  .rule { width:190px; height:1px; margin:clamp(10px,2.4vh,20px) auto clamp(8px,1.6vh,14px);
+          background:linear-gradient(to right, transparent, #7c3a2e, transparent); }
+  .sub { font-size:10px; letter-spacing:clamp(3px,1vh,7px); color:#6f6a5d; }
+
+  /* menú vertical */
+  nav { display:flex; flex-direction:column; gap:2px; min-width:300px; flex-shrink:0; }
+  .mi {
+    position:relative; font-family:inherit; font-size:clamp(12px,1.9vh,14px);
+    letter-spacing:6px; color:#7e796c; background:none; border:0;
+    padding:clamp(7px,1.7vh,13px) 10px clamp(7px,1.7vh,13px) 34px;
+    text-align:left; cursor:pointer; transition:color .14s, letter-spacing .14s;
+    text-indent:6px;
+  }
+  .mi::before {
+    content:''; position:absolute; left:10px; top:50%; width:12px; height:1px;
+    background:#7c3a2e; transform:translateY(-50%) scaleX(0); transform-origin:left;
+    transition:transform .16s;
+  }
+  .mi:hover, .mi.sel { color:#eee6d2; letter-spacing:7px; }
+  .mi:hover::before, .mi.sel::before { transform:translateY(-50%) scaleX(1); }
+  .mi.danger:hover, .mi.danger.sel { color:#d07a63; }
+
+  .foot { position:absolute; bottom:clamp(12px,3vh,26px); left:0; right:0; font-size:9px;
+          letter-spacing:5px; color:#4d4a43; }
+
+  /* Tres finales distintos: partida rápida, campaña en solitario y sala */
+  .coop-only, .camp-only { display:none; }
+  body.in-room .coop-only { display:block; }
+  body.in-room .solo-only, body.in-room .camp-only { display:none; }
+  body.in-campaign .camp-only { display:block; }
+  body.in-campaign .solo-only, body.in-campaign .coop-only { display:none; }
+  .miss.done .nm { color:#8b8677; }
+
+  /* paneles: no llevan pie, así que no necesitan reservarle sitio */
+  .panel { padding-bottom:clamp(16px,4vh,40px); }
+  .panel h2 { font-size:clamp(15px,2.8vh,20px); letter-spacing:10px; font-weight:300;
+              color:#ddd5c1; margin-bottom:8px; text-indent:10px; }
+  .panel .rule { margin:clamp(6px,2vh,20px) auto clamp(10px,4.5vh,34px); }
+  .opts { display:flex; flex-direction:column; gap:4px;
+          width:min(430px,88vw); margin-bottom:clamp(16px,4vh,34px); }
+  .opt { display:flex; align-items:center; justify-content:space-between; gap:20px;
+         padding:clamp(6px,1.8vh,11px) 14px; border-bottom:1px solid #1e1d1a;
+         border-left:2px solid transparent; transition:.14s; }
+  .opt.sel, .opt:hover { border-left-color:#7c3a2e; background:rgba(255,255,255,.025); }
+  .opt.sel .name, .opt:hover .name { color:#cfc7b2; }
+  .opt .name { font-size:11px; letter-spacing:3px; color:#8b8677; transition:.14s; }
+  .ctrl { display:flex; align-items:center; gap:14px; }
+  .ctrl button { font-family:inherit; font-size:13px; color:#7e796c; background:none;
+                 border:1px solid #33312b; width:22px; height:22px; line-height:1; cursor:pointer;
+                 transition:.13s; }
+  .ctrl button:hover { color:#0d0d0f; background:#ddd5c1; border-color:#ddd5c1; }
+  .ctrl .val { font-size:12px; letter-spacing:2px; color:#e0d8c4; min-width:104px; text-align:center; }
+
+  table.keys { border-collapse:collapse; margin-bottom:clamp(16px,4vh,34px); }
+  table.keys td { padding:clamp(2px,0.85vh,8px) 18px; font-size:clamp(10px,1.5vh,11px);
+                  letter-spacing:1.5px; border-bottom:1px solid #1a1917; }
+  table.keys td:first-child { text-align:right; color:#e0d8c4; }
+  table.keys td:last-child { text-align:left; color:#8b8677; }
+  kbd { display:inline-block; min-width:20px; padding:clamp(0px,0.4vh,2px) 6px; margin:0 2px;
+        border:1px solid #3a372f; border-bottom-width:2px; border-radius:3px;
+        background:#17171a; color:#ded6c2; font-size:clamp(9px,1.4vh,11px); font-family:inherit; }
+
+  .body { font-size:12px; line-height:clamp(1.6,3vh,2); color:#8b8677; max-width:560px;
+          margin-bottom:clamp(14px,4vh,30px); }
+
+  /* ---- cooperativo ---- */
+  .field {
+    font-family:inherit; font-size:15px; letter-spacing:5px; text-align:center;
+    color:#e6dfc9; background:#141416; border:1px solid #33312b; outline:none;
+    padding:12px 16px; width:min(320px,80vw); margin-bottom:14px; text-transform:uppercase;
+  }
+  .field:focus { border-color:#7c3a2e; }
+  .field.code { font-size:24px; letter-spacing:14px; text-indent:14px; width:min(260px,70vw); }
+  .neterr { font-size:10px; letter-spacing:2px; color:#c2564a; min-height:16px;
+            margin-bottom:8px; max-width:520px; }
+  .codebox { font-size:11px; letter-spacing:4px; color:#7a7466; margin-bottom:22px; cursor:pointer; }
+  .codebox b { color:#e6dfc9; font-size:22px; letter-spacing:10px; margin-left:10px; }
+  .codebox span { display:block; font-size:8px; letter-spacing:2px; color:#4d4a43; margin-top:6px; }
+
+  .slots { display:flex; gap:8px; margin-bottom:22px; flex-wrap:wrap; justify-content:center; }
+  .slot {
+    width:118px; padding:10px 8px; border:1px solid #26251f; background:#141416;
+    font-size:10px; letter-spacing:2px; color:#4d4a43;
+  }
+  .slot.filled { border-color:#3c4a38; color:#cfc7b2; }
+  .slot.filled.host { border-color:#7c5a2e; }
+  .slot .who { display:block; font-size:11px; color:#e6dfc9; margin-bottom:4px;
+               white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .slot .tagline { font-size:8px; letter-spacing:1px; }
+  .slot.gone { opacity:.4; }
+
+  .misslist { display:flex; flex-direction:column; gap:2px; width:min(520px,90vw);
+              margin-bottom:20px; max-height:34vh; overflow-y:auto; }
+  .misslist::-webkit-scrollbar { width:0; }
+  .miss {
+    display:flex; align-items:center; gap:12px; padding:8px 12px; text-align:left;
+    border-left:2px solid transparent; background:none; border-top:0; border-right:0;
+    border-bottom:1px solid #1b1a17; font-family:inherit; cursor:pointer; width:100%;
+  }
+  .miss:hover:not(:disabled), .miss.sel { border-left-color:#7c3a2e; background:rgba(255,255,255,.03); }
+  .miss:disabled { cursor:default; opacity:.45; }
+  .miss .num { font-size:10px; color:#5e5a51; width:16px; }
+  .miss .nm  { font-size:11px; letter-spacing:2px; color:#cfc7b2; flex:1; }
+  .miss.sel .nm { color:#f0e8d4; }
+  .miss .st  { font-size:9px; letter-spacing:1px; color:#5e5a51; }
+  .miss .st.done { color:#7f9e6e; }
+  .body b { color:#ddd6c2; font-weight:600; }
+  .warn { font-size:10px; letter-spacing:4px; color:#7c3a2e; margin-top:8px; }
+
+  #dead h1 { font-size:clamp(24px,6vh,44px); letter-spacing:clamp(8px,2.2vh,16px); color:#a03024; }
+  #deadFace { width:clamp(80px,24vh,170px); image-rendering:pixelated; opacity:.9;
+              margin-bottom:clamp(8px,2vh,18px);
+              filter:contrast(1.2) brightness(.85); animation:shake .12s infinite; }
+  @keyframes shake { 0%{transform:translate(0,0)} 25%{transform:translate(-2px,1px)}
+    50%{transform:translate(2px,-1px)} 75%{transform:translate(-1px,-2px)} 100%{transform:translate(0,0)} }
+  #win h1 { font-size:clamp(24px,6vh,44px); letter-spacing:clamp(8px,2.2vh,16px); color:#8fae7e; }
+  .stat { font-size:10px; letter-spacing:6px; color:#6f6a5d;
+          margin:clamp(8px,2vh,14px) 0 clamp(16px,5vh,40px); }
+  .reveal { font-size:11px; letter-spacing:4px; color:#7a7466; margin-top:clamp(8px,2vh,16px); }
+  .reveal b { color:#d0a08c; font-weight:600; letter-spacing:5px; }
+  .reveal span { display:block; font-size:10px; letter-spacing:2px;
+                 color:#5e5a51; margin-top:6px; text-transform:none; }
+  .stat b { color:#ddd5c1; }
+
+  /* ---------------- HUD cooperativo ---------------- */
+  #coopHud {
+    position:absolute; top:max(14px,env(safe-area-inset-top)); left:22px;
+    display:none; font-size:10px; letter-spacing:2px; text-shadow:0 1px 2px #000;
+  }
+  #coopHud.on { display:block; }
+  .ch-row { display:flex; align-items:center; gap:9px; margin-bottom:5px; }
+  .ch-lbl { color:#8b8677; font-size:9px; width:48px; }
+  #timeLeft { color:#e6dfc9; font-size:12px; letter-spacing:2px; }
+  #timeLeft.urgent { color:#c95a3c; animation:blink 1s infinite; }
+  #livesDots i {
+    display:inline-block; width:9px; height:9px; margin-right:4px; border-radius:50%;
+    background:#b5372c; border:1px solid rgba(255,255,255,.25);
+  }
+  #livesDots i.spent { background:transparent; border-color:rgba(255,255,255,.18); }
+  #squad { margin-top:8px; }
+  #squad div { font-size:9px; letter-spacing:1px; color:#8b8677; margin-top:3px; }
+  #squad div.down { color:#c95a3c; }
+  #squad div.gone { color:#4d4a43; text-decoration:line-through; }
+  #squad div.out { color:#8fae7e; }
+
+  #reviveBox {
+    position:absolute; left:0; right:0; bottom:150px; text-align:center; display:none;
+  }
+  #reviveBox.on { display:block; }
+  #reviveTxt { font-size:11px; letter-spacing:3px; color:#ded7c2;
+               text-shadow:0 2px 6px #000; margin-bottom:7px; }
+  #reviveBar { width:min(230px,60vw); height:4px; margin:0 auto;
+               background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); }
+  #reviveBar i { display:block; height:100%; width:0; background:#8fae7e; }
+  #reviveBox.downed #reviveTxt { color:#c95a3c; }
+  #reviveBox.downed #reviveBar i { background:#b5372c; }
+
+  /* ---------------- controles táctiles ---------------- */
+  body.is-touch { touch-action:none; overscroll-behavior:none; -webkit-user-select:none; }
+  body.is-touch #crosshair { opacity:.30; }
+  #touchui { position:fixed; inset:0; z-index:8; pointer-events:none; display:none; }
+  #touchui.playing { display:block; }
+
+  #tStick {
+    position:absolute; width:124px; height:124px; margin:-62px 0 0 -62px;
+    border:1px solid rgba(230,223,201,.22); border-radius:50%;
+    opacity:0; transition:opacity .12s; background:rgba(0,0,0,.18);
+  }
+  #tKnob {
+    position:absolute; left:50%; top:50%; width:44px; height:44px; border-radius:50%;
+    background:rgba(230,223,201,.30); border:1px solid rgba(230,223,201,.5);
+  }
+
+  /* Abajo al centro, desplazados a la derecha. El último de la fila es la E,
+     que es el que más se usa y el que mejor cae bajo el pulgar derecho. */
+  #tBtns {
+    position:absolute; left:50%; transform:translateX(-34%);
+    bottom:max(12px,env(safe-area-inset-bottom));
+    display:flex; align-items:flex-end; gap:11px; pointer-events:none;
+  }
+  .tb {
+    pointer-events:auto; font-family:inherit; font-size:9px; letter-spacing:1px;
+    color:#cfc7b2; background:rgba(18,18,20,.55); border:1px solid rgba(230,223,201,.28);
+    border-radius:50%; width:62px; height:62px; padding:0; cursor:pointer;
+    -webkit-tap-highlight-color:transparent; transition:.1s;
+  }
+  .tb.on { background:rgba(230,223,201,.22); color:#f0e8d4; border-color:rgba(230,223,201,.6); }
+  .tb:active { transform:scale(.93); }
+  .tb-big {
+    width:86px; height:86px; font-size:22px;
+    letter-spacing:0; border-color:rgba(230,223,201,.2); color:#6f6a5d;
+  }
+  .tb-big.ready { color:#f0e8d4; border-color:#7c3a2e; background:rgba(124,58,46,.28); }
+  .tb-sm { width:52px; height:52px; font-size:8px; }
+
+  /* pausa: arriba a la izquierda, lejos de los pulgares para no darle sin querer */
+  #tEsc {
+    position:absolute; top:max(10px,env(safe-area-inset-top));
+    left:max(10px,env(safe-area-inset-left));
+    pointer-events:auto; font-family:inherit; font-size:9px; letter-spacing:1px;
+    color:#cfc7b2; background:rgba(18,18,20,.55);
+    border:1px solid rgba(230,223,201,.28); border-radius:6px;
+    width:52px; height:34px; padding:0; -webkit-tap-highlight-color:transparent;
+  }
+  #tEsc:active { transform:scale(.93); }
+
+  #tHint {
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:#08080a; color:#c8c3b4; font-size:13px; letter-spacing:6px; z-index:20;
+  }
+  #touchui.portrait #tHint { display:flex; }
+
+  /* nota */
+  #noteBox { position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+             background:rgba(0,0,0,.72); z-index:9; }
+  .paper { max-width:520px; background:#c8c0a4; color:#2b2720; padding:38px 40px;
+           font-size:13px; line-height:2; box-shadow:0 20px 60px rgba(0,0,0,.8);
+           transform:rotate(-.6deg); border:1px solid #a99f80; }
+  .paper .hdr { font-size:9px; letter-spacing:4px; color:#6d6552; margin-bottom:16px; }
+  .paper .ftr { font-size:9px; letter-spacing:3px; color:#6d6552; margin-top:22px; text-align:right; }
+</style>
+</head>
+<body>
+
+<div id="wrap"><canvas id="screen"></canvas></div>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="stats">
+    <div class="row"><span class="lbl">Estado</span><div class="bar"><div class="fill" id="hpBar"></div></div></div>
+    <div class="row"><span class="lbl">Pila</span><div class="bar"><div class="fill" id="batBar"></div></div></div>
+    <div class="row"><span class="lbl">Aliento</span><div class="bar"><div class="fill" id="stamBar"></div></div></div>
+  </div>
+  <div id="flashIcon">◗ LINTERNA</div>
+  <div id="items">
+    <div><span class="tag" id="fuseLbl">Fusibles</span> <b id="fuseN">0/4</b></div>
+    <div><span class="tag">Botiquines</span> <b id="medN">0</b></div>
+  </div>
+  <div id="prompt"></div>
+  <div id="objective"></div>
+  <div id="batWarn">PILA BAJA</div>
+
+  <!-- HUD cooperativo: solo aparece en campaña -->
+  <div id="coopHud">
+    <div class="ch-row"><span class="ch-lbl">VIDAS</span><span id="livesDots"></span></div>
+    <div class="ch-row" id="timeRow"><span class="ch-lbl" id="timeLbl">TIEMPO</span><b id="timeLeft">—</b></div>
+    <div id="squad"></div>
+  </div>
+
+  <!-- reanimación y estado de derribo -->
+  <div id="reviveBox">
+    <div id="reviveTxt">—</div>
+    <div id="reviveBar"><i></i></div>
+  </div>
+</div>
+
+<!-- ---------------- MENÚ PRINCIPAL ---------------- -->
+<div id="menu" class="screen" style="display:flex">
+  <div class="brand">
+    <h1>SUBSUELO</h1>
+    <div class="rule"></div>
+    <div class="sub">INSTALACIÓN 7 · NIVEL −2</div>
+  </div>
+  <nav id="mainmenu">
+    <button class="mi" data-act="play">PARTIDA RÁPIDA</button>
+    <button class="mi" data-act="campaign">CAMPAÑA</button>
+    <button class="mi" data-act="coop">CAMPAÑA COOPERATIVA</button>
+    <button class="mi" data-act="config">CONFIGURACIÓN</button>
+    <button class="mi" data-act="controls">CONTROLES</button>
+    <button class="mi danger" data-act="quit">SALIR</button>
+  </nav>
+  <div class="foot">USA AURICULARES</div>
+</div>
+
+<!-- ---------------- PAUSA ---------------- -->
+<div id="pause" class="screen">
+  <div class="brand">
+    <h1 style="font-size:30px;letter-spacing:16px">PAUSA</h1>
+    <div class="rule"></div>
+    <div class="sub">LA INSTALACIÓN TE ESPERA</div>
+  </div>
+  <nav id="pausemenu">
+    <button class="mi" data-act="resume">CONTINUAR</button>
+    <button class="mi" data-act="config">CONFIGURACIÓN</button>
+    <button class="mi" data-act="controls">CONTROLES</button>
+    <button class="mi danger" data-act="tomenu">SALIR AL MENÚ</button>
+  </nav>
+</div>
+
+<!-- ---------------- CONFIGURACIÓN ---------------- -->
+<div id="panelConfig" class="screen panel">
+  <h2>CONFIGURACIÓN</h2>
+  <div class="rule"></div>
+  <div class="opts">
+    <div class="opt">
+      <span class="name">DIFICULTAD</span>
+      <div class="ctrl"><button data-opt="diff" data-d="-1">−</button>
+        <span class="val" id="diffLabel">ALEATORIA</span>
+        <button data-opt="diff" data-d="1">+</button></div>
+    </div>
+    <div class="opt">
+      <span class="name">RESOLUCIÓN</span>
+      <div class="ctrl"><button data-opt="res" data-d="-1">−</button>
+        <span class="val" id="resLabel">480x270</span>
+        <button data-opt="res" data-d="1">+</button></div>
+    </div>
+    <div class="opt">
+      <span class="name">SENSIBILIDAD</span>
+      <div class="ctrl"><button data-opt="sens" data-d="-1">−</button>
+        <span class="val" id="sensLabel">1.0</span>
+        <button data-opt="sens" data-d="1">+</button></div>
+    </div>
+    <div class="opt">
+      <span class="name">VOLUMEN</span>
+      <div class="ctrl"><button data-opt="vol" data-d="-1">−</button>
+        <span class="val" id="volLabel">85%</span>
+        <button data-opt="vol" data-d="1">+</button></div>
+    </div>
+    <div class="opt">
+      <span class="name">INVERTIR EJE Y</span>
+      <div class="ctrl"><button data-opt="inv" data-d="-1">−</button>
+        <span class="val" id="invLabel">NO</span>
+        <button data-opt="inv" data-d="1">+</button></div>
+    </div>
+  </div>
+  <nav><button class="mi" data-act="back">VOLVER</button></nav>
+</div>
+
+<!-- ---------------- CONTROLES ---------------- -->
+<div id="panelControls" class="screen panel">
+  <h2>CONTROLES</h2>
+  <div class="rule"></div>
+  <table class="keys">
+    <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Moverse</td></tr>
+    <tr><td><kbd>Ratón</kbd></td><td>Mirar</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Correr — gasta aliento y hace mucho ruido</td></tr>
+    <tr><td><kbd>Ctrl</kbd> / <kbd>C</kbd></td><td>Agacharse — casi silencioso</td></tr>
+    <tr><td><kbd>E</kbd></td><td>Interactuar: coger, leer, abrir y cerrar puertas</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Linterna</td></tr>
+    <tr><td><kbd>Clic dcho.</kbd></td><td>Enfocar el haz — más alcance, más gasto</td></tr>
+    <tr><td><kbd>Q</kbd></td><td>Usar botiquín</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Pausa</td></tr>
+  </table>
+  <nav><button class="mi" data-act="back">VOLVER</button></nav>
+</div>
+
+<!-- ---------------- SALIR ---------------- -->
+<div id="panelQuit" class="screen panel">
+  <h2>¿SALIR?</h2>
+  <div class="rule"></div>
+  <div class="body">Si cierras ahora, pierdes el progreso de esta partida.</div>
+  <nav>
+    <button class="mi danger" data-act="quitYes">SÍ, SALIR</button>
+    <button class="mi" data-act="back">VOLVER</button>
+  </nav>
+</div>
+
+<!-- ---------------- CAMPAÑA EN SOLITARIO ---------------- -->
+<div id="panelCampaign" class="screen panel">
+  <h2>CAMPAÑA</h2>
+  <div class="rule"></div>
+  <div class="sub" id="campProg">—</div>
+  <div class="misslist" id="campList" style="margin-top:18px"></div>
+  <div class="neterr" id="campErr"></div>
+  <nav><button class="mi" data-act="back">VOLVER</button></nav>
+</div>
+
+<!-- ---------------- COOPERATIVO: nombre ---------------- -->
+<div id="panelName" class="screen panel">
+  <h2>¿QUIÉN BAJA?</h2>
+  <div class="rule"></div>
+  <div class="body">Sin registros. Escribe un nombre y ya está — se guarda en este navegador
+    junto con tu progreso de campaña.</div>
+  <input id="nameInput" class="field" maxlength="16" placeholder="SUPERVIVIENTE" autocomplete="off">
+  <div class="neterr" id="nameErr"></div>
+  <nav>
+    <button class="mi" data-act="nameOk">CONTINUAR</button>
+    <button class="mi" data-act="back">VOLVER</button>
+  </nav>
+</div>
+
+<!-- ---------------- COOPERATIVO: crear o unirse ---------------- -->
+<div id="panelCoop" class="screen panel">
+  <h2>CAMPAÑA</h2>
+  <div class="rule"></div>
+  <div class="sub" id="coopWho">—</div>
+  <nav style="margin-top:26px">
+    <button class="mi" data-act="createRoom">CREAR PARTIDA</button>
+    <button class="mi" data-act="joinPrompt">UNIRSE CON CÓDIGO</button>
+    <button class="mi" data-act="rename">CAMBIAR DE NOMBRE</button>
+    <button class="mi" data-act="back">VOLVER</button>
+  </nav>
+  <div class="neterr" id="coopErr"></div>
+</div>
+
+<!-- ---------------- COOPERATIVO: entrar con código ---------------- -->
+<div id="panelJoin" class="screen panel">
+  <h2>CÓDIGO</h2>
+  <div class="rule"></div>
+  <div class="body">Pídeselo a quien haya creado la partida.</div>
+  <input id="codeInput" class="field code" maxlength="5" placeholder="ABCDE" autocomplete="off">
+  <div class="neterr" id="joinErr"></div>
+  <nav>
+    <button class="mi" data-act="joinOk">ENTRAR</button>
+    <button class="mi" data-act="back">VOLVER</button>
+  </nav>
+</div>
+
+<!-- ---------------- COOPERATIVO: sala de espera ---------------- -->
+<div id="panelLobby" class="screen panel">
+  <h2>SALA</h2>
+  <div class="rule"></div>
+  <div class="codebox">CÓDIGO <b id="lobbyCode">—</b><span id="copyHint">clic para copiar</span></div>
+  <div class="slots" id="lobbySlots"></div>
+  <div class="misslist" id="lobbyMissions"></div>
+  <div class="neterr" id="lobbyErr"></div>
+  <nav>
+    <button class="mi" id="btnStartRun" data-act="startRun">EMPEZAR</button>
+    <button class="mi danger" data-act="leaveRoom">SALIR DE LA SALA</button>
+  </nav>
+</div>
+
+<div id="panelBye" class="screen panel">
+  <div class="brand">
+    <h1 style="font-size:26px;letter-spacing:14px">HASTA LUEGO</h1>
+    <div class="rule"></div>
+    <div class="sub">NADIE MÁS SUBIÓ ESTA NOCHE</div>
+  </div>
+  <div class="body">Ya puedes cerrar la pestaña.</div>
+  <nav><button class="mi" data-act="back">VOLVER AL MENÚ</button></nav>
+</div>
+
+<!-- ---------------- FIN DE PARTIDA ---------------- -->
+<div id="dead" class="screen">
+  <img id="deadFace" alt="">
+  <h1>TE ALCANZÓ</h1>
+  <div class="reveal" id="revealD"></div>
+  <div class="stat">TIEMPO SOBREVIVIDO · <b id="timeOut">00:00</b></div>
+  <nav>
+    <button class="mi solo-only" data-act="play">INTENTARLO DE NUEVO</button>
+    <button class="mi camp-only" data-act="campRetry">REINTENTAR MISIÓN</button>
+    <button class="mi camp-only" data-act="campList">VOLVER A LA CAMPAÑA</button>
+    <button class="mi coop-only" data-act="toLobby">VOLVER A LA SALA</button>
+    <button class="mi coop-only danger" data-act="leaveRoom">SALIR DE LA SALA</button>
+    <button class="mi solo-only" data-act="tomenu">MENÚ PRINCIPAL</button>
+  </nav>
+</div>
+
+<div id="win" class="screen">
+  <h1>SALISTE</h1>
+  <div class="reveal" id="revealW"></div>
+  <div class="stat">TIEMPO · <b id="winTime">00:00</b></div>
+  <div class="body">
+    La escalera de servicio da al exterior. Detrás de ti, la puerta se cierra sola.<br>
+    Nadie más subió esta noche.
+  </div>
+  <nav>
+    <button class="mi solo-only" data-act="play">VOLVER A BAJAR</button>
+    <button class="mi camp-only" id="btnCampNext" data-act="campNext">SIGUIENTE MISIÓN</button>
+    <button class="mi camp-only" data-act="campList">VOLVER A LA CAMPAÑA</button>
+    <button class="mi coop-only" data-act="toLobby">SIGUIENTE MISIÓN</button>
+    <button class="mi coop-only danger" data-act="leaveRoom">SALIR DE LA SALA</button>
+    <button class="mi solo-only" data-act="tomenu">MENÚ PRINCIPAL</button>
+  </nav>
+</div>
+
+<div id="noteBox">
+  <div class="paper">
+    <div class="hdr">INSTALACIÓN 7 · DOCUMENTO RECUPERADO</div>
+    <div id="noteText"></div>
+    <div class="ftr">[E] CERRAR</div>
+  </div>
+</div>
+
+<script src="src/util.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/art.js"></script>
+<script src="src/level.js"></script>
+<script src="src/render.js"></script>
+<script src="src/bestiary.js"></script>
+<!-- Red: opcional. Sin estos dos el juego sigue funcionando en solitario. -->
+<script src="src/vendor/insforge-sdk.js"></script>
+<script src="src/net.js"></script>
+<script src="src/mp.js"></script>
+<script src="src/touch.js"></script>
+<script src="src/game.js"></script>
+<script src="src/campaign.js"></script>
+<script src="src/lobby.js"></script>
+</body>
+</html>

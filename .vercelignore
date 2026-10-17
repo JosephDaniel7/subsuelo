@@ -1,0 +1,12 @@
+# Solo se publica el juego. Todo lo demás se queda en tu máquina.
+# (.insforge/ y node_modules/ ya los excluye el CLI por su cuenta)
+migrations/
+insforge.toml
+package.json
+package-lock.json
+AGENTS.md
+CLAUDE.md
+README.md
+.claude/
+tasks/
+*.log

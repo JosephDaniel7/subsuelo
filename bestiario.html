@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SUBSUELO — Bestiario (previsualización)</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0d0d0f; color:#c8c3b4; min-height:100%;
+    font-family:"Consolas","DejaVu Sans Mono",monospace; padding:32px 24px 60px;
+  }
+  header { text-align:center; margin-bottom:34px; }
+  h1 { font-size:26px; letter-spacing:10px; font-weight:400; color:#ddd6c2; }
+  .sub { font-size:10px; letter-spacing:4px; color:#6f6a5d; margin-top:8px; }
+  .grid { display:flex; flex-direction:column; gap:20px; max-width:1180px; margin:0 auto; }
+  .card {
+    display:grid; grid-template-columns: 300px 1fr; gap:22px;
+    border:1px solid #262521; background:#131315; padding:16px;
+  }
+  .views { display:flex; flex-direction:column; gap:8px; }
+  canvas { image-rendering:pixelated; display:block; background:#000; width:100%; }
+  .strip { background:#1a1a1c; }
+  .info h2 { font-size:17px; letter-spacing:5px; font-weight:400; color:#e4dcc6; }
+  .tag { font-size:10px; letter-spacing:2px; color:#9c6b5a; margin:5px 0 12px; text-transform:uppercase; }
+  .lore { font-size:12px; line-height:1.95; color:#9a9484; margin-bottom:14px; max-width:640px; }
+  ul { list-style:none; display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  li { font-size:10px; letter-spacing:.5px; color:#cfc7b2; border:1px solid #3a382f;
+       padding:4px 9px; background:#1b1a17; }
+  table { font-size:10px; color:#8b8577; border-collapse:collapse; }
+  td { padding:1px 12px 1px 0; }
+  td b { color:#c2bba7; font-weight:600; }
+  .warn { text-align:center; font-size:10px; letter-spacing:3px; color:#6f6a5d; margin-top:36px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BESTIARIO</h1>
+  <div class="sub">UNO POR PARTIDA · PREVISUALIZACIÓN, AÚN NO ESTÁ EN EL JUEGO</div>
+</header>
+<div class="grid" id="grid"></div>
+<div class="warn">IZQUIERDA: COMO SE VE EN EL PASILLO · DERECHA: LOS 9 FOTOGRAMAS</div>
+
+<script src="src/util.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/art.js"></script>
+<script src="src/level.js"></script>
+<script src="src/render.js"></script>
+<script src="src/bestiary.js"></script>
+<script>
+(function () {
+  var W = 300, H = 170;
+  var host = document.createElement('canvas');
+  var R = new SH.Renderer(host);
+  R.setSize(W, H);
+  var lv = SH.buildLevel();
+  // pasillo principal iluminado a medias, para juzgar silueta y color
+  lv.lights.forEach(function (L) { if (L.y > 10 && L.y < 13) L.on = true; });
+
+  function shot(entry, dist, atk) {
+    var frames = entry._frames;
+    R.art.creature = frames;
+    var p = {
+      x: 6.5, y: 11.5, a: 0, pitch: 0, eyeZ: 0.55,
+      flashLevel: 1, focus: false, hp: 100
+    };
+    var ex = p.x + dist;
+    var sprites = [{
+      x: ex, y: 11.5, z: 0,
+      w: entry.worldH * entry.srcW / entry.srcH, h: entry.worldH,
+      tex: atk ? frames[8] : frames[2], emis: 0
+    }];
+    if (entry.eye) {
+      var c = entry.eye.color || [1, 1.05, 1.15];
+      sprites.push({
+        x: ex, y: 11.5, z: entry.eye.z, w: entry.eye.size, h: entry.eye.size,
+        tex: R.art.eyeGlow, emis: entry.eye.base + entry.eye.gain * 0.55,
+        emisG: c[1] / c[0], emisB: c[2] / c[0]
+      });
+    }
+    R.render({
+      level: lv, player: p, sprites: sprites, installed: 0,
+      time: 1.2, hurtFlash: 0, staticAmt: 0, fade: 1, blood: null
+    });
+    return host.toDataURL();
+  }
+
+  var grid = document.getElementById('grid');
+
+  SH.Bestiary.forEach(function (e) {
+    e._frames = e.build();
+
+    var card = document.createElement('div');
+    card.className = 'card';
+
+    // --- vistas en pasillo ---
+    var views = document.createElement('div');
+    views.className = 'views';
+    [[4.2, false], [1.7, true]].forEach(function (cfg) {
+      var img = new Image();
+      img.src = shot(e, cfg[0], cfg[1]);
+      img.style.width = '100%';
+      img.style.imageRendering = 'pixelated';
+      views.appendChild(img);
+    });
+
+    // --- tira de fotogramas ---
+    var b = e._frames;
+    var strip = document.createElement('canvas');
+    strip.className = 'strip';
+    strip.width = b[0].w * 9; strip.height = b[0].h;
+    var sg = strip.getContext('2d');
+    sg.imageSmoothingEnabled = false;
+    sg.fillStyle = '#1a1a1c'; sg.fillRect(0, 0, strip.width, strip.height);
+    b.forEach(function (f, i) { sg.drawImage(f.canvas, i * b[0].w, 0); });
+
+    var info = document.createElement('div');
+    info.className = 'info';
+    info.innerHTML =
+      '<h2>' + e.name + '</h2>' +
+      '<div class="tag">' + e.tag + '</div>' +
+      '<div class="lore">' + e.lore + '</div>' +
+      '<ul>' + e.hooks.map(function (h) { return '<li>' + h + '</li>'; }).join('') + '</ul>';
+
+    var bh = e.behavior;
+    var tbl = document.createElement('table');
+    tbl.innerHTML =
+      '<tr><td>velocidad persecución <b>' + bh.chase + '</b></td>' +
+      '<td>daño <b>' + bh.damage + '</b></td>' +
+      '<td>vista <b>' + (bh.sight || 'ciego') + '</b></td></tr>' +
+      '<tr><td>oído <b>x' + bh.hearing + '</b></td>' +
+      '<td>puertas <b>' + (bh.cantOpenDoors ? 'no puede' : bh.doorTime[0] + '–' + bh.doorTime[1] + ' s') + '</b></td>' +
+      '<td>cantidad <b>' + bh.count + '</b></td></tr>';
+    info.appendChild(tbl);
+
+    var sc = document.createElement('div');
+    sc.appendChild(strip);
+    sc.style.marginTop = '12px';
+    sc.style.overflowX = 'auto';
+    info.appendChild(sc);
+
+    card.appendChild(views);
+    card.appendChild(info);
+    grid.appendChild(card);
+  });
+
+  // el jugador corre a 2.5; marcamos quién te alcanza
+  console.log('bestiario listo:', SH.Bestiary.length);
+})();
+</script>
+</body>
+</html>
