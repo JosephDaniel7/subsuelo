@@ -110,11 +110,15 @@
 
   // ---- navegación de menús ----
 
-  // en configuración las filas de opciones también se navegan con el teclado
+  // en configuración las filas de opciones también se navegan con el teclado.
+  // Los botones apagados se saltan: que el cursor se pose en uno muerto hace
+  // pensar que el menú está roto.
   function menuItems() {
     var host = el[SCREENS[mode]];
     if (!host) return [];
-    return host.querySelectorAll(mode === 'config' ? '.opt, .mi' : '.mi');
+    return host.querySelectorAll(mode === 'config'
+      ? '.opt, .mi:not(:disabled)'
+      : '.mi:not(:disabled)');
   }
 
   function select(i) {

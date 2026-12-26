@@ -80,9 +80,10 @@
     background:#7c3a2e; transform:translateY(-50%) scaleX(0); transform-origin:left;
     transition:transform .16s;
   }
-  .mi:hover, .mi.sel { color:#eee6d2; letter-spacing:7px; }
-  .mi:hover::before, .mi.sel::before { transform:translateY(-50%) scaleX(1); }
-  .mi.danger:hover, .mi.danger.sel { color:#d07a63; }
+  .mi:hover:not(:disabled), .mi.sel { color:#eee6d2; letter-spacing:7px; }
+  .mi:hover:not(:disabled)::before, .mi.sel::before { transform:translateY(-50%) scaleX(1); }
+  .mi.danger:hover:not(:disabled), .mi.danger.sel { color:#d07a63; }
+  .mi:disabled { cursor:default; opacity:.45; }
 
   .foot { position:absolute; bottom:clamp(12px,3vh,26px); left:0; right:0; font-size:9px;
           letter-spacing:5px; color:#4d4a43; }

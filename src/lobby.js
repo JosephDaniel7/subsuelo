@@ -41,8 +41,13 @@
     var bs = p.querySelectorAll('button[data-act]');
     for (var i = 0; i < bs.length; i++) {
       if (bs[i].getAttribute('data-act') === 'back') continue;
-      bs[i].disabled = !vivos;
-      bs[i].style.opacity = vivos ? '' : '.45';
+      bs[i].disabled = !vivos;    // el apagado se pinta desde la hoja de estilo
+      // el cursor del teclado puede haberse posado antes de apagarlo
+      if (!vivos) bs[i].classList.remove('sel');
+    }
+    if (!p.querySelector('.mi.sel')) {
+      var util = p.querySelector('.mi:not(:disabled)');
+      if (util) util.classList.add('sel');
     }
   }
 
