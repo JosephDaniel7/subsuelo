@@ -24,9 +24,11 @@
   var GUEST_KEY = 'subsuelo.guest.v1';
   var HB_INTERVAL = 1.0;    // s entre latidos
   var HB_TIMEOUT = 5.0;     // s sin latido = desconectado
+  var PROBE_TIMEOUT = 5.0;  // s esperando a que el servidor dé señales
 
   var Net = {
     available: false,     // ¿está el SDK cargado?
+    reachable: null,      // ¿contesta el servidor? null = sin comprobar
     online: false,        // ¿sesión iniciada y socket conectado?
     client: null,
     me: { id: null, name: null, slot: -1 },
@@ -134,6 +136,36 @@
       fire('neterror', Net.error);
     });
     return Promise.resolve(true);
+  };
+
+  // ------------------------------------------------------------ sondeo
+  // ¿Hay alguien al otro lado? No basta con que la petición no falle: el
+  // proxy sigue contestando aunque el backend esté parado, y en ese caso
+  // `/api/health` devuelve 503 y sin cabeceras CORS, así que al navegador le
+  // llega directamente como error de red. Las dos cosas significan lo mismo.
+  //
+  // Se comprueba una sola vez por carga, antes de pedirle el nombre a nadie:
+  // más vale decirlo de entrada que dejarle escribirlo y fallar al crear la
+  // sala.
+  var sondeo = null;
+  Net.probe = function () {
+    if (sondeo) return sondeo;
+    sondeo = new Promise(function (resolve) {
+      var resuelto = false;
+      function fin(ok) {
+        if (resuelto) return;
+        resuelto = true;
+        Net.reachable = ok;
+        resolve(ok);
+      }
+      var t = setTimeout(function () { fin(false); }, PROBE_TIMEOUT * 1000);
+      try {
+        fetch(CONFIG.baseUrl + '/api/health', { method: 'GET', cache: 'no-store' })
+          .then(function (r) { clearTimeout(t); fin(!!r.ok); })
+          .catch(function () { clearTimeout(t); fin(false); });
+      } catch (e) { clearTimeout(t); fin(false); }
+    });
+    return sondeo;
   };
 
   // ------------------------------------------------------------ misiones

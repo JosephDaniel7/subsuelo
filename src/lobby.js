@@ -30,6 +30,29 @@
   // ------------------------------------------------------------ entrada
   var Lobby = {};
 
+  var SIN_SERVIDOR = 'Sin servidor: el servicio que alojaba el cooperativo cerró. ' +
+                     'El modo sigue programado y funciona levantando uno propio; ' +
+                     'la campaña en solitario no necesita conexión.';
+
+  // Con el servidor caído, de este panel solo tiene sentido VOLVER.
+  function botonesCoop(vivos) {
+    var p = $('panelCoop');
+    if (!p) return;
+    var bs = p.querySelectorAll('button[data-act]');
+    for (var i = 0; i < bs.length; i++) {
+      if (bs[i].getAttribute('data-act') === 'back') continue;
+      bs[i].disabled = !vivos;
+      bs[i].style.opacity = vivos ? '' : '.45';
+    }
+  }
+
+  function pedirNombre() {
+    el.nameInput.value = savedName();
+    err(el.nameErr, '');
+    SH.ui.setMode('name');
+    setTimeout(function () { el.nameInput.focus(); }, 60);
+  }
+
   Lobby.open = function () {
     grab();
     if (!SH.Net || !SH.Net.available) {
@@ -38,26 +61,49 @@
     if (!SH.Net || typeof InsForgeSDK === 'undefined') {
       SH.ui.setMode('coop');
       err(el.coopErr, 'Sin conexión: el cooperativo necesita abrir el juego desde su dirección web, no desde el disco.');
+      botonesCoop(false);
       return;
     }
     if (SH.Net.online && SH.Net.me.name) {
       showCoop();
-    } else {
-      el.nameInput.value = savedName();
-      err(el.nameErr, '');
-      SH.ui.setMode('name');
-      setTimeout(function () { el.nameInput.focus(); }, 60);
+      return;
     }
+
+    // Mirar si hay alguien al otro lado ANTES de pedirle el nombre: si no lo
+    // hay, que se entere aquí y no después de escribirlo y darle a crear.
+    SH.ui.setMode('coop');
+    el.coopWho.textContent = '—';
+    err(el.coopErr, 'Comprobando servidor…');
+    botonesCoop(false);
+    SH.Net.probe().then(function (vivo) {
+      if (SH.ui.mode() !== 'coop') return;     // se fue a otra pantalla mientras
+      if (!vivo) { err(el.coopErr, SIN_SERVIDOR); return; }
+      botonesCoop(true);
+      pedirNombre();
+    });
   };
 
   function showCoop() {
     el.coopWho.textContent = 'ENTRAS COMO ' + (SH.Net.me.name || '—');
     err(el.coopErr, '');
+    botonesCoop(true);
     SH.ui.setMode('coop');
   }
 
   // ------------------------------------------------------------ acciones
+  // El menú también se recorre con las flechas, y eso llega a los botones
+  // apagados: la puerta se cierra aquí además de en el DOM.
+  var NECESITAN_SERVIDOR = {
+    createRoom: 1, joinPrompt: 1, joinOk: 1, rename: 1, nameOk: 1
+  };
+
   Lobby.action = function (act) {
+    if (NECESITAN_SERVIDOR[act] && SH.Net && SH.Net.reachable === false) {
+      SH.ui.setMode('coop');
+      err(el.coopErr, SIN_SERVIDOR);
+      botonesCoop(false);
+      return true;
+    }
     switch (act) {
       case 'nameOk':    return doName();
       case 'rename':    return doRename();
